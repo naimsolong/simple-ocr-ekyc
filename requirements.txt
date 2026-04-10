@@ -1,0 +1,31 @@
+# FastAPI & Server
+fastapi==0.109.2
+uvicorn[standard]==0.27.1
+python-multipart==0.0.9
+
+# Database
+SQLAlchemy==2.0.25
+PyMySQL==1.1.0
+cryptography==42.0.2
+
+# OCR - Self-hosted
+pytesseract==0.3.10
+opencv-python-headless==4.9.0.80
+Pillow==10.2.0
+
+# OCR - Cloud
+google-cloud-vision==3.7.2
+
+# MRZ Parsing
+mrz==0.6.2
+
+# Config & Utils
+python-dotenv==1.0.1
+pyyaml==6.0.1
+pydantic==2.6.1
+pydantic-settings==2.1.0
+
+# Testing
+pytest==7.4.4
+pytest-asyncio==0.23.4
+httpx==0.26.0

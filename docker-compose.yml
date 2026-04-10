@@ -1,0 +1,56 @@
+version: '3.8'
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: simple-ocr-ekyc
+    ports:
+      - "8000:8000"
+    environment:
+      - OCR_ENGINE=tesseract
+      - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_USER=ekyc_user
+      - MYSQL_PASSWORD=ekyc_password
+      - MYSQL_DATABASE=ekyc_db
+      - ENVIRONMENT=development
+    volumes:
+      - ./uploads:/app/uploads
+      - ./logs:/app/logs
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - ekyc-network
+
+  mysql:
+    image: mysql:8.0
+    container_name: ekyc-mysql
+    environment:
+      - MYSQL_ROOT_PASSWORD=root_password
+      - MYSQL_DATABASE=ekyc_db
+      - MYSQL_USER=ekyc_user
+      - MYSQL_PASSWORD=ekyc_password
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/init_db.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - ekyc-network
+
+volumes:
+  mysql_data:
+
+networks:
+  ekyc-network:
+    driver: bridge
