@@ -36,7 +36,7 @@ class VerificationImage(Base):
     __tablename__ = "verification_image"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    verification_id = Column(String(36), ForeignKey("verifications.verification_id"), nullable=False, index=True)
+    verification_id = Column(String(36), ForeignKey("verification.verification_id"), nullable=False, index=True)
     image_type = Column(Enum(DocumentType), nullable=False)  # ic_front, ic_back, passport
     file_path = Column(String(512), nullable=False)
     original_filename = Column(String(255), nullable=True)
@@ -53,7 +53,7 @@ class ExtractedData(Base):
     __tablename__ = "extracted_data"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    verification_id = Column(String(36), ForeignKey("verifications.verification_id"), nullable=False, index=True)
+    verification_id = Column(String(36), ForeignKey("verification.verification_id"), nullable=False, index=True)
     data_type = Column(String(20), nullable=False)  # "nric" or "passport"
     json_data = Column(JSON, nullable=False)  # Extracted fields as JSON
     raw_ocr_text = Column(Text, nullable=True)
@@ -69,7 +69,7 @@ class LivenessResult(Base):
     __tablename__ = "liveness_result"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    verification_id = Column(String(36), ForeignKey("verifications.verification_id"), nullable=False, unique=True, index=True)
+    verification_id = Column(String(36), ForeignKey("verification.verification_id"), nullable=False, unique=True, index=True)
     selfie_path = Column(String(512), nullable=True)
     match_score = Column(Float, default=0.0)
     confidence = Column(Float, default=0.0)
