@@ -14,7 +14,8 @@ RUN apt-get update && apt-get install -y \
     libxrender1 \
     cmake \
     libboost-all-dev \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -s /usr/bin/tesseract /usr/local/bin/tesseract
 
 # Copy requirements first for better caching
 COPY requirements.txt .
