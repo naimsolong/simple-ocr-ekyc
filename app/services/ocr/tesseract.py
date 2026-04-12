@@ -22,13 +22,13 @@ class TesseractOCREngine(BaseOCREngine):
 
     Requires:
     - Tesseract 5 installed on system
-    - Language data files for English and Malay (eng+mys)
+    - Language data files for English and Malay (eng+msa)
     """
 
     def __init__(
         self,
         tesseract_cmd: str = None,
-        lang: str = "eng+mys",
+        lang: str = "eng+msa",
         config: str = "--oem 3 --psm 6"
     ):
         """
@@ -36,7 +36,7 @@ class TesseractOCREngine(BaseOCREngine):
 
         Args:
             tesseract_cmd: Path to tesseract binary (auto-detected if None)
-            lang: Language codes for OCR (default: eng+mys for English + Malay)
+            lang: Language codes for OCR (default: eng+msa for English + Malay)
             config: Tesseract configuration options
         """
         super().__init__()

@@ -75,12 +75,13 @@ class NRICParser:
                 result["raw_number"] = ic_number
                 result["ic_number"] = ic_number
 
-                # Validate and parse
-                if self.validate(ic_number):
-                    result["is_valid"] = True
-                    result["date_of_birth"] = self._extract_birth_date(ic_number)
-                    result["gender"] = self._extract_gender(ic_number)
-                    result["state"] = self._extract_state(ic_number)
+                # Always extract structural fields from the IC number —
+            # they come from the number format, not the checksum.
+            # is_valid reflects checksum integrity separately.
+                result["date_of_birth"] = self._extract_birth_date(ic_number)
+                result["gender"] = self._extract_gender(ic_number)
+                result["state"] = self._extract_state(ic_number)
+                result["is_valid"] = self.validate(ic_number)
 
             # Extract name (usually after "NAMA" or "NAME")
             result["name"] = self._extract_name(raw_text)
@@ -248,43 +249,159 @@ class NRICParser:
         except Exception:
             return None
 
+    # Words that appear on the IC card as labels or section headers —
+    # never a person's name.
+    _LABEL_WORDS = {
+        "NAMA", "NAME", "ALAMAT", "ADDRESS", "WARGANEGARA", "NATIONALITY",
+        "JANTINA", "GENDER", "TARIKH", "DATE", "LAHIR", "BIRTH",
+        "KAD", "PENGENALAN", "MALAYSIA", "MYKAD", "MYTENTERA",
+        "POLIS", "PDRM", "TINGKAT", "FLOOR", "LOT", "BLOK",
+    }
+
     def _extract_name(self, text: str) -> Optional[str]:
         """Extract name from OCR text."""
         try:
-            # Common patterns for name on Malaysian IC
-            patterns = [
-                r'(?:NAMA|NAME)[:\s]*([A-Z\s]+?)(?:\n|$)',
-                r'^[A-Z][A-Z\s]{10,50}$',  # All caps name, 10-50 chars
-            ]
+            # Priority 1: explicit NAMA / NAME label on the same or next line
+            label_match = re.search(
+                r'(?:NAMA|NAME)[:\s]+([A-Z][A-Z\s/\'@.-]{2,60}?)(?:\n|$)',
+                text, re.IGNORECASE
+            )
+            if label_match:
+                name = re.sub(r'\s+', ' ', label_match.group(1)).strip()
+                if len(name) >= 3:
+                    return name.upper()
 
-            for pattern in patterns:
-                match = re.search(pattern, text, re.MULTILINE | re.IGNORECASE)
-                if match:
-                    name = match.group(1).strip() if match.lastindex else match.group(0)
-                    # Clean up name
-                    name = re.sub(r'\s+', ' ', name)  # Normalize spaces
-                    if len(name) >= 3:
-                        return name.upper()
+            # Priority 2: scan all-caps lines that appear after the IC number.
+            # The IC number acts as a reliable anchor — the name is always below it.
+            ic_match = re.search(r'\d{6}-\d{2}-\d{4}', text)
+            search_text = text[ic_match.end():] if ic_match else text
+
+            # Words that indicate an address line, not a name line.
+            _ADDRESS_PREFIXES = {
+                "GDW", "NO", "LOT", "BLOK", "BLOCK", "TINGKAT",
+                "JALAN", "JLN", "LORONG", "LRG", "TAMAN", "TMN",
+                "KAMPUNG", "KG", "DESA", "BANDAR", "PANDAN",
+                "FLAT", "APARTMENT", "APT", "SUITE", "LEVEL",
+            }
+
+            name_parts = []
+            for line in search_text.split("\n"):
+                line = line.strip()
+                if not line:
+                    continue
+                # Must be all-caps alpha (spaces/apostrophes/slashes allowed)
+                if not re.fullmatch(r"[A-Z][A-Z '\/@.-]{0,59}", line):
+                    continue
+                words = line.split()
+                if len(words) < 1 or len(words) > 6:
+                    continue
+                if any(w in self._LABEL_WORDS for w in words):
+                    continue
+                # Stop collecting if the line starts with an address prefix
+                if words[0] in _ADDRESS_PREFIXES:
+                    break
+                # Stop collecting once we hit a postal code or digit sequence
+                if re.search(r'\d{4,}', line):
+                    break
+                name_parts.append(line)
+                # A Malaysian name spans at most 2 consecutive lines
+                if len(name_parts) == 2:
+                    break
+
+            if name_parts:
+                name = re.sub(r'\s+', ' ', " ".join(name_parts)).strip()
+                if len(name) >= 3:
+                    return name.upper()
 
             return None
 
         except Exception:
             return None
 
+    # Malaysian state names used to anchor unlabeled address blocks.
+    _STATE_NAMES = {
+        "JOHOR", "KEDAH", "KELANTAN", "MELAKA", "NEGERI SEMBILAN",
+        "PAHANG", "PULAU PINANG", "PERAK", "PERLIS", "SELANGOR",
+        "TERENGGANU", "SABAH", "SARAWAK", "KUALA LUMPUR", "LABUAN",
+        "PUTRAJAYA",
+    }
+
     def _extract_address(self, text: str) -> Optional[str]:
         """Extract address from OCR text."""
         try:
-            # Address typically comes after "ALAMAT" or "ADDRESS"
-            patterns = [
+            # Priority 1: explicit ALAMAT / ADDRESS label
+            label_match = re.search(
                 r'(?:ALAMAT|ADDRESS)[:\s]*(.+?)(?:\n\n|\Z)',
-                r'(?:TINGKAT|FLOOR|LOT|BLOK|BUILDING)[^,\n]+(?:,\s*[^,\n]+){0,5}',
-            ]
+                text, re.DOTALL | re.IGNORECASE
+            )
+            if label_match:
+                address = re.sub(r'\s+', ' ', label_match.group(1)).strip()
+                if len(address) >= 10:
+                    return address
 
-            for pattern in patterns:
-                match = re.search(pattern, text, re.DOTALL | re.IGNORECASE)
-                if match:
-                    address = match.group(1).strip()
-                    address = re.sub(r'\s+', ' ', address)
+            # Priority 2: explicit structural keywords (LOT, BLOK, TINGKAT …)
+            kw_match = re.search(
+                r'(?:TINGKAT|FLOOR|LOT|BLOK|BUILDING|NO\.?|JALAN|JLN|TAMAN|TMN)'
+                r'[^,\n]+(?:\n[^\n]+){0,4}',
+                text, re.IGNORECASE
+            )
+            if kw_match:
+                address = re.sub(r'\s+', ' ', kw_match.group(0)).strip()
+                if len(address) >= 10:
+                    return address
+
+            # Priority 3 (fallback): anchor on the IC number, skip the name
+            # block immediately below it, then collect all remaining non-blank
+            # lines until a section label (WARGANEGARA, etc.) or end of text.
+            # Blank lines are skipped — Tesseract inserts them between blocks.
+            lines = text.split("\n")
+            non_blank = [(i, l.strip()) for i, l in enumerate(lines) if l.strip()]
+
+            # Find IC number line index
+            ic_line_idx = next(
+                (i for i, l in non_blank if re.search(r'\d{6}-\d{2}-\d{4}', l)),
+                None
+            )
+            if ic_line_idx is not None:
+                after_ic = [(i, l) for i, l in non_blank if i > ic_line_idx]
+
+                # Skip name lines: consume up to 2 consecutive all-caps lines
+                # that do NOT start with an address prefix.
+                _ADDRESS_PREFIXES_SET = {
+                    "GDW", "NO", "LOT", "BLOK", "BLOCK", "TINGKAT",
+                    "JALAN", "JLN", "LORONG", "LRG", "TAMAN", "TMN",
+                    "KAMPUNG", "KG", "DESA", "BANDAR", "FLAT",
+                    "APARTMENT", "APT",
+                }
+                name_lines_skipped = 0
+                addr_start_pos = 0
+                for pos, (_, l) in enumerate(after_ic):
+                    words = l.split()
+                    is_label   = any(w in self._LABEL_WORDS for w in words)
+                    is_addr_kw = words[0] in _ADDRESS_PREFIXES_SET if words else False
+                    has_digit  = bool(re.search(r'\d', l))
+                    is_all_caps = bool(re.fullmatch(r"[A-Z][A-Z '\/@.-]{0,59}", l))
+
+                    if is_all_caps and not is_label and not is_addr_kw and not has_digit:
+                        name_lines_skipped += 1
+                        if name_lines_skipped >= 2:
+                            addr_start_pos = pos + 1
+                            break
+                    else:
+                        # First non-name line — address starts here
+                        addr_start_pos = pos
+                        break
+
+                # Collect address lines from addr_start_pos onwards
+                addr_lines = []
+                for _, l in after_ic[addr_start_pos:]:
+                    if any(w in l.upper().split() for w in self._LABEL_WORDS):
+                        break
+                    addr_lines.append(l)
+
+                if addr_lines:
+                    address = ", ".join(addr_lines)
+                    address = re.sub(r'\s+', ' ', address).strip()
                     if len(address) >= 10:
                         return address
 

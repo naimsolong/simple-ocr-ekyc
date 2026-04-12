@@ -143,7 +143,7 @@ def display_results(result: dict, confidence: float):
         "gender":        "Female",          # SS=12, even → Female (KHUNSA on card)
         "state":         "Sabah",           # code 12
         "address":       "GDW KAMPUNG BAYANGAN 80000 KENINGAU SABAH",
-        "is_valid":      True,
+        "is_valid":      False,         # fake IC — checksum digit should be 9, not 1
     }
 
     fields = [
